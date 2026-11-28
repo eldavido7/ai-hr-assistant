@@ -235,10 +235,10 @@ export async function answerHRQuestion(
 ): Promise<{ answer: string; shouldEscalate: boolean; updatedSummary?: string }> {
   const conversation = session
     ? await getConversationContext(
-        session.channel,
-        session.sessionId,
-        session.currentMessageId,
-      )
+      session.channel,
+      session.sessionId,
+      session.currentMessageId,
+    )
     : undefined;
   const history = conversation?.recent ?? [];
   const memorySearchQuery = [
@@ -254,11 +254,11 @@ export async function answerHRQuestion(
   const historicalExchanges =
     session && conversation?.active
       ? await retrieveRelevantConversationExchanges(
-          session.channel,
-          session.sessionId,
-          memorySearchQuery,
-          conversation.recentExchangeIds,
-        )
+        session.channel,
+        session.sessionId,
+        memorySearchQuery,
+        conversation.recentExchangeIds,
+      )
       : [];
   const cacheKey = await getAnswerCacheKey(
     question,
@@ -284,13 +284,13 @@ export async function answerHRQuestion(
   const { context } = await retrieveRelevantText(retrievalQuery);
   const recentContext = history.length
     ? `Recent messages from this active conversation, oldest first (for reference resolution only):\n${JSON.stringify(
-        history.map(({ role, content }) => ({ role, content })),
-      )}`
+      history.map(({ role, content }) => ({ role, content })),
+    )}`
     : '(No earlier messages in this conversation.)';
   const historicalContext = historicalExchanges.length
     ? historicalExchanges
-        .map((exchange) => exchange.content)
-        .join('\n\n')
+      .map((exchange) => exchange.content)
+      .join('\n\n')
     : '(No older relevant exchanges were found.)';
   const sessionSummary = conversation?.summary || '(No session summary yet.)';
   const summaryInstructions =
@@ -323,7 +323,7 @@ Instructions:
 1. Classify the question:
    - "answered": It is a greeting or thanks, or the retrieved information clearly supports a useful answer.
    - "out_of_scope": It is unrelated to ACF programmes, services, or organisational information. Do not escalate it. Briefly and naturally explain that you can help with ACF-related questions.
-   - "needs_human": It is about ACF programmes, services, or organisational information, but the retrieved information does not provide enough evidence to answer safely. State this briefly and do not suggest contacting the team; the channel will explain whether a follow-up was successfully requested.
+   - "needs_human": It is about ACF programmes, services, or organisational information, but the retrieved information does not provide enough evidence to answer safely. State this briefly and do not suggest contacting the team.
 2. Resolve follow-up references from recent messages, older exchanges, and the session summary. If the user refers to a numbered or bulleted list (for example, "point 2", "the second option", or "that"), identify the exact item in conversation history and answer about it. Do not ask which list they mean when the relevant list is present.
 3. Answer only the new question. Do not repeat earlier answers or lists unless asked, and do not add a greeting unless this is the opening greeting in a conversation. In particular, do not say "hello" again in a follow-up.
 4. For "answered", use ONLY the retrieved information for factual ACF answers. Conversation history may be used to identify what the user is referring to, but is not evidence for ACF facts. Do not invent or assume details. If no information was retrieved, do not provide an ACF-specific factual answer.
