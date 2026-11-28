@@ -8,20 +8,33 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum WhatsAppSessionStatus {
+enum ConversationChannel {
+  WHATSAPP
+  TELEGRAM
+  WEB
+  MOBILE
+}
+
+enum ConversationSessionStatus {
   ACTIVE
   ENDED
   EXPIRED
+
+  @@map("WhatsAppSessionStatus")
 }
 
-enum WhatsAppMessageDirection {
+enum ConversationMessageDirection {
   INBOUND
   OUTBOUND
+
+  @@map("WhatsAppMessageDirection")
 }
 
-enum WhatsAppMessageProcessingStatus {
+enum ConversationMessageProcessingStatus {
   PROCESSING
   COMPLETED
+
+  @@map("WhatsAppMessageProcessingStatus")
 }
 
 model HRDocument {
@@ -47,32 +60,36 @@ model HRDocumentChunk {
   @@map("HRDocumentChunk")
 }
 
-model WhatsAppConversationSession {
-  id             String                        @id @default(cuid())
-  userPhone      String                        @map("user_phone")
-  status         WhatsAppSessionStatus         @default(ACTIVE)
-  summary        String?
-  createdAt      DateTime                      @default(now()) @map("created_at")
-  lastActivityAt DateTime                      @default(now()) @map("last_activity_at")
-  endedAt        DateTime?                     @map("ended_at")
-  messages       WhatsAppConversationMessage[]
+model ConversationSession {
+  id                       String                    @id @default(cuid())
+  channel                  ConversationChannel       @default(WHATSAPP)
+  channelUserId            String                    @map("user_phone")
+  ownerUserId              String?                   @map("owner_user_id")
+  inactivityTimeoutMinutes Int?                      @default(30) @map("inactivity_timeout_minutes")
+  status                   ConversationSessionStatus @default(ACTIVE)
+  summary                  String?
+  createdAt                DateTime                  @default(now()) @map("created_at")
+  lastActivityAt           DateTime                  @default(now()) @map("last_activity_at")
+  endedAt                  DateTime?                 @map("ended_at")
+  messages                 ConversationMessage[]
 
-  @@index([userPhone, status, lastActivityAt])
+  @@index([channel, channelUserId, status, lastActivityAt])
+  @@index([ownerUserId, status, createdAt])
   @@map("whatsapp_conversation_sessions")
 }
 
-model WhatsAppConversationMessage {
-  id                         String                           @id @default(cuid())
-  sessionId                  String                           @map("session_id")
-  direction                  WhatsAppMessageDirection
+model ConversationMessage {
+  id                         String                               @id @default(cuid())
+  sessionId                  String                               @map("session_id")
+  direction                  ConversationMessageDirection
   content                    String
-  providerMessageId          String?                          @unique @map("provider_message_id")
-  inReplyToProviderMessageId String?                          @unique @map("in_reply_to_provider_message_id")
-  processingStatus           WhatsAppMessageProcessingStatus? @map("processing_status")
-  memoryIndexingAt           DateTime?                        @map("memory_indexing_at")
-  memoryIndexedAt            DateTime?                        @map("memory_indexed_at")
-  createdAt                  DateTime                         @default(now()) @map("created_at")
-  session                    WhatsAppConversationSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  providerMessageId          String?                              @unique @map("provider_message_id")
+  inReplyToProviderMessageId String?                              @unique @map("in_reply_to_provider_message_id")
+  processingStatus           ConversationMessageProcessingStatus? @map("processing_status")
+  memoryIndexingAt           DateTime?                            @map("memory_indexing_at")
+  memoryIndexedAt            DateTime?                            @map("memory_indexed_at")
+  createdAt                  DateTime                             @default(now()) @map("created_at")
+  session                    ConversationSession                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
   @@index([sessionId, memoryIndexedAt])

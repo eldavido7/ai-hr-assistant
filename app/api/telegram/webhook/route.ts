@@ -1,6 +1,11 @@
 // app/api/telegram/webhook/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { answerHRQuestion } from '@/lib/rag';
+import {
+  indexConversationExchange,
+  recordConversationAssistantResponse,
+  recordIncomingConversationMessage,
+} from '@/lib/conversations';
 
 export const runtime = 'nodejs';
 
@@ -15,11 +20,17 @@ interface TelegramChat {
 }
 
 interface TelegramMessage {
+  message_id?: number;
   text?: string;
   chat?: TelegramChat;
+  from?: {
+    id: number;
+    is_bot?: boolean;
+  };
 }
 
 interface TelegramUpdate {
+  update_id?: number;
   message?: TelegramMessage;
   edited_message?: TelegramMessage;
   channel_post?: TelegramMessage;
@@ -98,20 +109,83 @@ export const POST = async (req: NextRequest) => {
     const body = (await req.json()) as TelegramUpdate;
     const message = getUpdateMessage(body);
 
-    if (!message?.text || !message.chat?.id) {
+    if (
+      !message?.text ||
+      !message.chat?.id ||
+      !message.from ||
+      message.from.is_bot ||
+      typeof body.update_id !== 'number' ||
+      !Number.isInteger(body.update_id)
+    ) {
       return NextResponse.json({ ok: true });
     }
 
     const chatId = message.chat.id;
     const question = message.text.trim();
+    const senderId = message.from.id;
 
-    if (!question || question.startsWith('/')) {
-      await sendTelegramMessage(chatId, 'Send me a question about HR policies.');
+    if (!question) {
       return NextResponse.json({ ok: true });
     }
 
-    const { answer } = await answerHRQuestion(question);
-    await sendTelegramMessage(chatId, answer || "I couldn't process that right now.");
+    const command = question.split(/\s+/, 1)[0].toLocaleLowerCase().split('@', 1)[0];
+    const startsNewSession = command === '/start';
+    const providerMessageId = `telegram:${body.update_id}`;
+    const incoming = await recordIncomingConversationMessage({
+      channel: 'TELEGRAM',
+      channelUserId: `${chatId}:${senderId}`,
+      providerMessageId,
+      content: question,
+      startNew: startsNewSession,
+    });
+
+    if (incoming.isDuplicate) {
+      try {
+        await indexConversationExchange(incoming.messageId);
+      } catch (error) {
+        console.error('Telegram conversation-memory indexing failed:', error);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    let answer: string;
+    const shouldEndSession = incoming.isEndCommand;
+    let updatedSummary: string | undefined;
+
+    if (startsNewSession) {
+      answer = 'A new conversation has started. What would you like to know about ACF programmes or services?';
+    } else if (incoming.isEndCommand) {
+      answer = 'Your conversation has ended. Message me anytime to start a new one.';
+    } else if (question.startsWith('/')) {
+      answer = 'Send me a question about ACF programmes or services. Use /start to begin a new conversation or /end to end this one.';
+    } else {
+      try {
+        const result = await answerHRQuestion(question, {
+          channel: 'TELEGRAM',
+          sessionId: incoming.sessionId,
+          currentMessageId: incoming.messageId,
+        });
+        answer = result.answer || "I couldn't process that right now.";
+        updatedSummary = result.updatedSummary;
+      } catch (error: unknown) {
+        console.error('Telegram question processing failed:', error);
+        answer = 'Sorry, I’m having trouble responding right now. Please try again shortly.';
+      }
+    }
+
+    await recordConversationAssistantResponse(
+      providerMessageId,
+      answer,
+      shouldEndSession,
+      updatedSummary,
+    );
+    await sendTelegramMessage(chatId, answer);
+
+    try {
+      await indexConversationExchange(incoming.messageId);
+    } catch (error) {
+      console.error('Telegram conversation-memory indexing failed:', error);
+    }
 
     return NextResponse.json({ ok: true });
   } catch (error: unknown) {

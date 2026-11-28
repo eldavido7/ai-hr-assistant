@@ -31,7 +31,7 @@ export function getHRVectorNamespace() {
   return getVectorNamespace();
 }
 
-export function getWhatsAppMemoryVectorNamespace() {
+export function getConversationMemoryVectorNamespace() {
   return getVectorIndex().namespace('whatsapp-conversation-memory-v1');
 }
 

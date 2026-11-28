@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto';
 import { Redis } from '@upstash/redis';
+import type { ConversationChannel } from '@prisma/client';
 import { queryDeepSeek } from './ai';
 import { db } from './db';
 import { getHRVectorNamespace } from './hr-document-index';
 import {
-  getWhatsAppConversationContext,
-  retrieveRelevantWhatsAppExchanges,
-  type HistoricalWhatsAppExchange,
-  type WhatsAppConversationContext,
-} from './whatsapp-sessions';
+  getConversationContext,
+  retrieveRelevantConversationExchanges,
+  type ConversationContext,
+  type HistoricalConversationExchange,
+} from './conversations';
 
 const VECTOR_TOP_K = 8;
 const MAX_CONTEXT_CHUNKS = 4;
@@ -87,9 +88,10 @@ async function cacheAnswer(key: string, value: CachedAnswer): Promise<void> {
 
 async function getAnswerCacheKey(
   question: string,
+  channel?: ConversationChannel,
   sessionId?: string,
-  conversation?: WhatsAppConversationContext,
-  historicalExchanges: HistoricalWhatsAppExchange[] = [],
+  conversation?: ConversationContext,
+  historicalExchanges: HistoricalConversationExchange[] = [],
 ): Promise<string> {
   const [documentCount, chunkStats] = await Promise.all([
     db.hRDocument.count(),
@@ -100,6 +102,7 @@ async function getAnswerCacheKey(
     .update(
       JSON.stringify({
         question: question.trim().toLocaleLowerCase(),
+        channel,
         sessionId,
         summary: conversation?.summary ?? '',
         recent: conversation?.recent ?? [],
@@ -224,10 +227,18 @@ function parseModelAnswer(raw: string): ModelAnswer | null {
 
 export async function answerHRQuestion(
   question: string,
-  session?: { sessionId: string; currentMessageId: string },
+  session?: {
+    channel: ConversationChannel;
+    sessionId: string;
+    currentMessageId: string;
+  },
 ): Promise<{ answer: string; shouldEscalate: boolean; updatedSummary?: string }> {
   const conversation = session
-    ? await getWhatsAppConversationContext(session.sessionId, session.currentMessageId)
+    ? await getConversationContext(
+        session.channel,
+        session.sessionId,
+        session.currentMessageId,
+      )
     : undefined;
   const history = conversation?.recent ?? [];
   const memorySearchQuery = [
@@ -242,7 +253,8 @@ export async function answerHRQuestion(
     .slice(0, 4000);
   const historicalExchanges =
     session && conversation?.active
-      ? await retrieveRelevantWhatsAppExchanges(
+      ? await retrieveRelevantConversationExchanges(
+          session.channel,
           session.sessionId,
           memorySearchQuery,
           conversation.recentExchangeIds,
@@ -250,6 +262,7 @@ export async function answerHRQuestion(
       : [];
   const cacheKey = await getAnswerCacheKey(
     question,
+    session?.channel,
     session?.sessionId,
     conversation,
     historicalExchanges,

@@ -4,10 +4,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { answerHRQuestion } from '@/lib/rag';
 import { sendWhatsAppEscalation, sendWhatsAppMessage, markMessageAsRead } from '@/lib/whatsapp';
 import {
-  indexWhatsAppConversationExchange,
-  recordIncomingWhatsAppMessage,
-  recordWhatsAppAssistantResponse,
-} from '@/lib/whatsapp-sessions';
+  indexConversationExchange,
+  recordConversationAssistantResponse,
+  recordIncomingConversationMessage,
+} from '@/lib/conversations';
 
 export const runtime = 'nodejs';
 
@@ -115,15 +115,16 @@ export async function POST(req: NextRequest) {
           const question = message.text.body.trim();
           if (!question) continue;
 
-          const incoming = await recordIncomingWhatsAppMessage(
-            userPhone,
-            message.id,
-            question,
-          );
+          const incoming = await recordIncomingConversationMessage({
+            channel: 'WHATSAPP',
+            channelUserId: userPhone,
+            providerMessageId: message.id,
+            content: question,
+          });
 
           if (incoming.isDuplicate) {
             try {
-              await indexWhatsAppConversationExchange(incoming.messageId);
+              await indexConversationExchange(incoming.messageId);
             } catch (error) {
               console.error('WhatsApp conversation-memory indexing failed:', error);
             }
@@ -137,7 +138,7 @@ export async function POST(req: NextRequest) {
 
           if (incoming.isEndCommand) {
             const confirmation = 'Your conversation has ended. Message us anytime to start a new one.';
-            await recordWhatsAppAssistantResponse(message.id, confirmation, true);
+            await recordConversationAssistantResponse(message.id, confirmation, true);
             await sendWhatsAppMessage(userPhone, confirmation);
             continue;
           }
@@ -147,6 +148,7 @@ export async function POST(req: NextRequest) {
           let updatedSummary: string | undefined;
           try {
             const result = await answerHRQuestion(question, {
+              channel: 'WHATSAPP',
               sessionId: incoming.sessionId,
               currentMessageId: incoming.messageId,
             });
@@ -178,7 +180,7 @@ export async function POST(req: NextRequest) {
             }
           }
 
-          await recordWhatsAppAssistantResponse(
+          await recordConversationAssistantResponse(
             message.id,
             userReply,
             false,
@@ -186,7 +188,7 @@ export async function POST(req: NextRequest) {
           );
           await sendWhatsAppMessage(userPhone, userReply);
           try {
-            await indexWhatsAppConversationExchange(incoming.messageId);
+            await indexConversationExchange(incoming.messageId);
           } catch (error) {
             console.error('WhatsApp conversation-memory indexing failed:', error);
           }
