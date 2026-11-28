@@ -3,6 +3,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { answerHRQuestion } from '@/lib/rag';
 import { sendWhatsAppEscalation, sendWhatsAppMessage, markMessageAsRead } from '@/lib/whatsapp';
+import {
+  indexWhatsAppConversationExchange,
+  recordIncomingWhatsAppMessage,
+  recordWhatsAppAssistantResponse,
+} from '@/lib/whatsapp-sessions';
 
 export const runtime = 'nodejs';
 
@@ -110,12 +115,49 @@ export async function POST(req: NextRequest) {
           const question = message.text.body.trim();
           if (!question) continue;
 
+          const incoming = await recordIncomingWhatsAppMessage(
+            userPhone,
+            message.id,
+            question,
+          );
+
+          if (incoming.isDuplicate) {
+            try {
+              await indexWhatsAppConversationExchange(incoming.messageId);
+            } catch (error) {
+              console.error('WhatsApp conversation-memory indexing failed:', error);
+            }
+            continue;
+          }
+
           // Mark as read immediately so the user sees blue ticks
           markMessageAsRead(message.id).catch((err) =>
             console.error('Failed to mark as read:', err)
           );
 
-          const { answer, shouldEscalate } = await answerHRQuestion(question);
+          if (incoming.isEndCommand) {
+            const confirmation = 'Your conversation has ended. Message us anytime to start a new one.';
+            await recordWhatsAppAssistantResponse(message.id, confirmation, true);
+            await sendWhatsAppMessage(userPhone, confirmation);
+            continue;
+          }
+
+          let answer = 'Sorry, I’m having trouble responding right now. Please try again shortly.';
+          let shouldEscalate = false;
+          let updatedSummary: string | undefined;
+          try {
+            const result = await answerHRQuestion(question, {
+              sessionId: incoming.sessionId,
+              currentMessageId: incoming.messageId,
+            });
+            answer = result.answer;
+            shouldEscalate = result.shouldEscalate;
+            updatedSummary = result.updatedSummary;
+          } catch (error) {
+            console.error('WhatsApp question processing failed:', error);
+          }
+
+          let userReply = answer || "I couldn't process that right now. Please try again.";
 
           if (shouldEscalate && ESCALATION_NUMBER) {
             const contact = change.value.contacts?.find((item) => item.wa_id === userPhone)
@@ -129,24 +171,24 @@ export async function POST(req: NextRequest) {
                 summary: 'ACF-related question needs human follow-up',
                 message: question,
               });
+              userReply += '\n\nI’ve escalated your question to the ACF team. You should receive a follow-up message here with the appropriate help.';
             } catch (error) {
               console.error('WhatsApp escalation delivery failed:', error);
-              await sendWhatsAppMessage(
-                userPhone,
-                `${answer}\n\nI couldn't reach the ACF team just now. Please contact them directly for help.`,
-              );
-              continue;
+              userReply += "\n\nI couldn't reach the ACF team just now. Please contact them directly for help.";
             }
+          }
 
-            await sendWhatsAppMessage(
-              userPhone,
-              `${answer}\n\nI've escalated your question to the ACF team. You should receive a follow-up message here with the appropriate help.`,
-            );
-          } else {
-            await sendWhatsAppMessage(
-              userPhone,
-              answer || "I couldn't process that right now. Please try again."
-            );
+          await recordWhatsAppAssistantResponse(
+            message.id,
+            userReply,
+            false,
+            updatedSummary,
+          );
+          await sendWhatsAppMessage(userPhone, userReply);
+          try {
+            await indexWhatsAppConversationExchange(incoming.messageId);
+          } catch (error) {
+            console.error('WhatsApp conversation-memory indexing failed:', error);
           }
         }
       }

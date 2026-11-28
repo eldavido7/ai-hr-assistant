@@ -6,14 +6,9 @@ const CHUNK_SIZE = 800;
 const CHUNK_OVERLAP = 120;
 const VECTOR_BATCH_SIZE = 100;
 
-interface HRDocumentVectorMetadata extends Record<string, unknown> {
-  documentId: number;
-  filename: string;
-}
+let vectorIndex: Index | undefined;
 
-let vectorIndex: Index<HRDocumentVectorMetadata> | undefined;
-
-function getVectorIndex(): Index<HRDocumentVectorMetadata> {
+function getVectorIndex(): Index {
   const url = process.env.UPSTASH_VECTOR_REST_URL;
   const token = process.env.UPSTASH_VECTOR_REST_TOKEN;
 
@@ -22,7 +17,7 @@ function getVectorIndex(): Index<HRDocumentVectorMetadata> {
   }
 
   if (!vectorIndex) {
-    vectorIndex = new Index<HRDocumentVectorMetadata>({ url, token });
+    vectorIndex = new Index({ url, token });
   }
 
   return vectorIndex;
@@ -34,6 +29,10 @@ function getVectorNamespace() {
 
 export function getHRVectorNamespace() {
   return getVectorNamespace();
+}
+
+export function getWhatsAppMemoryVectorNamespace() {
+  return getVectorIndex().namespace('whatsapp-conversation-memory-v1');
 }
 
 export function chunkDocument(content: string): string[] {

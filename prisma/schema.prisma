@@ -8,6 +8,22 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum WhatsAppSessionStatus {
+  ACTIVE
+  ENDED
+  EXPIRED
+}
+
+enum WhatsAppMessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum WhatsAppMessageProcessingStatus {
+  PROCESSING
+  COMPLETED
+}
+
 model HRDocument {
   id        Int               @id @default(autoincrement())
   filename  String            @unique
@@ -29,6 +45,38 @@ model HRDocumentChunk {
   @@unique([documentId, chunkIndex])
   @@index([documentId])
   @@map("HRDocumentChunk")
+}
+
+model WhatsAppConversationSession {
+  id             String                        @id @default(cuid())
+  userPhone      String                        @map("user_phone")
+  status         WhatsAppSessionStatus         @default(ACTIVE)
+  summary        String?
+  createdAt      DateTime                      @default(now()) @map("created_at")
+  lastActivityAt DateTime                      @default(now()) @map("last_activity_at")
+  endedAt        DateTime?                     @map("ended_at")
+  messages       WhatsAppConversationMessage[]
+
+  @@index([userPhone, status, lastActivityAt])
+  @@map("whatsapp_conversation_sessions")
+}
+
+model WhatsAppConversationMessage {
+  id                         String                           @id @default(cuid())
+  sessionId                  String                           @map("session_id")
+  direction                  WhatsAppMessageDirection
+  content                    String
+  providerMessageId          String?                          @unique @map("provider_message_id")
+  inReplyToProviderMessageId String?                          @unique @map("in_reply_to_provider_message_id")
+  processingStatus           WhatsAppMessageProcessingStatus? @map("processing_status")
+  memoryIndexingAt           DateTime?                        @map("memory_indexing_at")
+  memoryIndexedAt            DateTime?                        @map("memory_indexed_at")
+  createdAt                  DateTime                         @default(now()) @map("created_at")
+  session                    WhatsAppConversationSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@index([sessionId, memoryIndexedAt])
+  @@map("whatsapp_conversation_messages")
 }
 
 model Resume {
