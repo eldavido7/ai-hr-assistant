@@ -111,8 +111,11 @@ export async function recordIncomingConversationMessage(
 
   try {
     return await db.$transaction(async (transaction) => {
-      await transaction.$queryRaw`
-        SELECT pg_advisory_xact_lock(hashtext(${identityLock}))
+      await transaction.$queryRaw<Array<{ locked: number }>>`
+        SELECT 1 AS locked
+        FROM (
+          SELECT pg_advisory_xact_lock(hashtext(${identityLock}))
+        ) AS advisory_lock
       `;
 
       const duplicate = await transaction.conversationMessage.findUnique({
@@ -225,8 +228,11 @@ export async function recordOwnedConversationMessage(
 
   try {
     return await db.$transaction(async (transaction) => {
-      await transaction.$queryRaw`
-        SELECT pg_advisory_xact_lock(hashtext(${identityLock}))
+      await transaction.$queryRaw<Array<{ locked: number }>>`
+        SELECT 1 AS locked
+        FROM (
+          SELECT pg_advisory_xact_lock(hashtext(${identityLock}))
+        ) AS advisory_lock
       `;
 
       const duplicate = await transaction.conversationMessage.findUnique({
