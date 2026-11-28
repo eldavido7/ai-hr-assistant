@@ -48,7 +48,7 @@ interface EscalationTemplateParameters {
   message: string;
 }
 
-const ESCALATION_TEMPLATE_NAME = 'escalation_alert';
+const DEFAULT_ESCALATION_TEMPLATE_NAME = 'escalation';
 const ESCALATION_TEMPLATE_LANGUAGE = 'en';
 const MAX_TEMPLATE_BODY_LENGTH = 1024;
 const MAX_NAME_LENGTH = 80;
@@ -89,6 +89,8 @@ export async function sendWhatsAppEscalation(
   }
 
   const { phoneNumberId, accessToken } = getConfig();
+  const templateName =
+    process.env.WHATSAPP_ESCALATION_TEMPLATE_NAME || DEFAULT_ESCALATION_TEMPLATE_NAME;
   const response = await fetch(`${GRAPH_API_BASE}/${phoneNumberId}/messages`, {
     method: 'POST',
     headers: {
@@ -100,7 +102,7 @@ export async function sendWhatsAppEscalation(
       to,
       type: 'template',
       template: {
-        name: ESCALATION_TEMPLATE_NAME,
+        name: templateName,
         language: { code: ESCALATION_TEMPLATE_LANGUAGE },
         components: [
           {
@@ -119,7 +121,9 @@ export async function sendWhatsAppEscalation(
 
   if (!response.ok) {
     const errorBody = await response.text();
-    throw new Error(`WhatsApp escalation template failed: ${response.status} ${errorBody}`);
+    throw new Error(
+      `WhatsApp escalation template "${templateName}" failed: ${response.status} ${errorBody}`,
+    );
   }
 }
 

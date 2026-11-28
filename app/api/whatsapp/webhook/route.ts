@@ -173,10 +173,10 @@ export async function POST(req: NextRequest) {
                 summary: 'ACF-related question needs human follow-up',
                 message: question,
               });
-              userReply += '\n\nI’ve escalated your question to the ACF team. You should receive a follow-up message here with the appropriate help.';
+              userReply += '\n\nI’ve sent this to the ACF team, and they’ll follow up with you here.';
             } catch (error) {
               console.error('WhatsApp escalation delivery failed:', error);
-              userReply += "\n\nI couldn't reach the ACF team just now. Please contact them directly for help.";
+              userReply += "\n\nI couldn't send this to the ACF team just now, so I can't promise a follow-up. Please try again later or contact them directly.";
             }
           }
 

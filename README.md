@@ -48,7 +48,7 @@ forwards those questions, and it sends them to the single
 
 ### WhatsApp escalation template
 
-The WhatsApp webhook sends staff escalations with the approved `escalation_alert`
+The WhatsApp webhook sends staff escalations with the approved `escalation`
 template in English (`en`). Create and get approval for a body matching this
 layout in WhatsApp Manager:
 
@@ -64,7 +64,12 @@ The webhook normalizes whitespace in all four parameters, limits the user's
 message to 650 characters, and checks that the rendered body stays within
 Meta's 1,024-character limit. The escalation recipient must be configured in
 `WHATSAPP_ESCALATION_NUMBER` and opted in to receive WhatsApp messages. The
-user-facing reply is sent as a service message within the 24-hour customer
+template is sent by its approved template **name**, not its numeric Meta
+template ID. The default name is `escalation`; if the approved template
+has a different name, set `WHATSAPP_ESCALATION_TEMPLATE_NAME` to that exact
+name in production. The user-facing response says follow-up was requested only
+after the template send succeeds. The user-facing reply is sent as a service
+message within the 24-hour customer
 service window opened by the user's inbound message. A successful template
 send is followed by a confirmation to the user; if sending the alert fails,
 the user is told to contact the ACF team directly instead.
